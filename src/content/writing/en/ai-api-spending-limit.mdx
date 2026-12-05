@@ -1,0 +1,118 @@
+---
+title: 'AI API Spending Limits: €25,600 Before a Budget Reacts'
+date: 2026-12-05
+description: "A runaway agent loop on a frontier model costs about €1,067 an hour. A daily budget check sees it after €25,600; the hyperscalers' hard caps act in minutes."
+tags: [Generative AI, FinOps, Cost, Business Case]
+type: post
+---
+
+import SpendBeforeAlertBars from '../../../components/SpendBeforeAlertBars.astro';
+
+<aside class="tldr">
+<p class="tldr-label">TL;DR</p>
+<ul>
+<li>A plain cloud budget is an alarm on billing data, not a brake. AWS updates budgets every 8 to 12 hours, Azure evaluates them every 24 hours, and on its own neither stops traffic.</li>
+<li>On my calculation, a runaway agent loop on a frontier model (the most capable and expensive kind) costs about <strong>€1,067 an hour</strong> at list prices of 5 December 2026: roughly €12,800 before a 12-hour budget refresh and €25,600 before a daily one.</li>
+<li>The inconvenient part: every major vendor now offers a hard cap, and the hyperscalers' act within minutes (Microsoft's is still a test release). Google's has been fully supported since 30 October 2026. The viral late-alert story on Hacker News is about an alert, and an alert is not a cap.</li>
+<li>No cap is instant or complete. Running requests, reserved capacity and fail-open checks are documented holes, and billed. Set the cap below your real limit by burn rate times lag, and budget the overshoot.</li>
+</ul>
+</aside>
+
+Ask how AI API spend is controlled and the answer I usually hear is "we have a budget with alerts". An API is how software calls a model; every call is billed by the token, a fragment of a word.
+
+**A plain budget does not stop that spending. It sends an email, based on billing data that is hours old.** When an AI agent goes wrong, that email can arrive five figures late.
+
+That is the story going around: a Hacker News thread with nearly 600 points and 331 comments as of 5 December 2026, built on one user's unverified account of a large Vertex AI bill that ran up while the alert lagged. It leaves out that the vendors already ship real caps. **The problem is less a missing tool than the wrong one switched on.** Even the right one must sit below the real limit, because none is instant.
+
+## Does a budget alert stop AI API spending?
+
+No, and the vendors say so in writing. Microsoft's budget documentation says: "Resources aren't affected, and your consumption isn't stopped." Google's says an alerts-only budget "doesn't automatically cap" usage or spending. Hard caps, covered below, are a separate setting, sometimes inside the budget tool.
+
+The alert is also late by design. AWS Budgets updates "typically occur 8–12 hours after the previous update". In Azure, cost data "is typically available within 8-24 hours and budgets are evaluated against these costs every 24 hours"; for pay-as-you-go subscriptions, data can take up to 72 hours. Google, citing a reporting delay, recommends "setting your budget below your available funds."
+
+## What a runaway agent loop costs
+
+An agent is a program that calls a model repeatedly, feeding each answer back in. Looping on an error, it keeps calling.
+
+I modelled a plausible failure: 20 agent loops in parallel, each sending a 50,000-token context and receiving 2,000 tokens back every 30 seconds. That is 120 million input and 4.8 million output tokens an hour. Prices are list prices of 5 December 2026, excluding VAT, at the ECB rate of 1.0801 dollars per euro of 4 December 2026.
+
+| Model, list price per million tokens (in / out) | Runaway cost per hour |
+|---|---|
+| Claude Fable 5.2 or gpt-6.2-astra ($8 / $40) | €1,067 |
+| Claude Opus 5.5 or Gemini 4 Carbon ($4 / $20) | €533 |
+| Claude Sonnet 5.5 or gpt-6.2-sol ($2 / $10) | €267 |
+| Gemini 3.8 Flash ($0.75 / $3.75, until 31 December 2026) | €100 |
+| Hetzner GLM 5.3 (€0.63 / €2.52) | €88 |
+
+Prompt caching, where the provider bills a repeated context at a discount, helps: with 90% of input cached, the Fable 5.2 loop costs €287 an hour and gpt-6.2-astra €307, roughly 70% less (my calculation). That assumes caching works, which [it often does not](/writing/prompt-caching-not-working).
+
+## How much is spent before anyone is told
+
+<figure>
+<SpendBeforeAlertBars />
+<figcaption>Spend by the uncached loop before each control can act: about 10 minutes for the experimental Gemini API cap in AI Studio; 12 hours, the upper end of AWS's 8–12 hours between budget updates; 24 hours between Azure budget evaluations. Only the first is a stop. The time spans are documented by the vendors; the euro amounts are my calculation.</figcaption>
+</figure>
+
+The loop spends 72 to 144 times as much before a budget even reports it as before a 10-minute cap stops it (my calculation).
+
+## The caps already exist
+
+This cuts against the popular story: each hyperscaler now has an AI cap that works from a fast cost estimate.
+
+**Google** made spend caps generally available, meaning fully supported, on 30 October 2026: "Spend caps for AI services trigger within minutes of usage using estimated, live costs." They cover the Gemini API and Agent Platform, formerly Vertex AI. **AWS** says "AI cost budgets are updated within minutes of usage" and can "block new Amazon Bedrock requests" at the limit. **Microsoft** says of Foundry cost controls, still a preview without full support, that they "need to act in real time, hours before cost reaches Azure Cost Management". **OpenAI** "added hard spend limits for organizations and projects" on 22 July 2026.
+
+Anthropic and OpenAI also set default monthly ceilings, but at $200,000 on Anthropic's Scale tier and OpenAI's Grow tier they sit far above most budgets. Anthropic's Custom tier, shown for every organisation using Claude through Google Cloud (Anthropic-managed) or the Claude Platform on AWS, has "no monthly spend cap".
+
+## Where each cap leaks
+
+Each vendor documents gaps, and overshoot is billed.
+
+| Control (as of 5 Dec 2026) | Stops traffic? | On by default? | Documented lag and holes |
+|---|---|---|---|
+| Google spend cap | Yes | No | Minutes; one project and service per cap; reserved capacity and running requests not halted |
+| Gemini API in AI Studio cap | Yes | No, but tier caps apply | "Around 10 minutes", labelled experimental |
+| AWS AI cost budget, Bedrock block | Yes, new requests | No | Minutes; management account and started batch jobs not blocked |
+| Azure Foundry cost controls (preview) | Yes | No | Changes take up to 15 minutes; fails open |
+| OpenAI hard spend limit | Yes | Not documented | Spend "can slightly exceed" the limit; lag not published |
+| Anthropic workspace limit | Yes | No | No lag documented; default-workspace gaps |
+| Mistral workspace limit | Yes | No | "By default, a Workspace has no spending limit." |
+| Hetzner per-token cap | Yes | Yes, €10 | Only accepted requests overshoot (€10.09 example) |
+| AWS, Azure, Google budgets | No | No | 8–24 h; up to 72 h on Azure pay-as-you-go |
+
+In the vendors' words: Google never halts Provisioned Throughput, capacity reserved at a flat fee, and "you remain responsible for any overage costs accrued due to reporting latency." Azure's preview fails open: "If Foundry can't check a request against its cost controls in time, the request runs." OpenAI's prepaid credit is no backstop: auto-reload "is turned on by default during setup".
+
+## The small-cap problem
+
+Hetzner, whose inference API launched on 1 December 2026, comes closest to a real-time cap. Each access token has a monthly limit from €1 to €20,000, default €10 excluding VAT.
+
+The catch is the default. At €88 an hour, the runaway loop on GLM 5.3 exhausts €10 in 6.8 minutes. The same €10 on a Fable 5.2 loop would last under a minute. **A cap small enough to stop a runaway in minutes also stops ordinary production traffic in minutes.** The cap must sit above a busy day and below a disaster, which works only if each agent has its own key.
+
+## What I would set up
+
+1. **A hard cap, not a budget, on every production key or project**, set below the real limit by burn rate times lag: on the €1,067 loop and a 10-minute lag, about €180 below (my calculation).
+2. **Separate keys or projects per agent or team**, so one runaway hits one cap, not the whole company.
+3. **Prepaid credit with auto-reload off**, checked rather than assumed.
+4. **A per-agent limit in my own gateway**, a service in front of every model call, because every vendor cap has holes.
+5. **Budget alerts kept**, for the monthly forecast.
+
+## Bottom line
+
+The caps exist and the holes are written down. Switching them on is left to the customer.
+
+A budget tells you what you spent. Only a cap limits what you can spend.
+
+---
+
+## Sources
+
+- Google Cloud, [spend caps](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps) and [budgets](https://docs.cloud.google.com/billing/docs/how-to/budgets) docs, updated 3 December 2026; [GA announcement](https://cloud.google.com/blog/topics/cost-management/google-cloud-spend-caps-now-generally-available), 30 October 2026; [Gemini API billing](https://ai.google.dev/gemini-api/docs/billing).
+- AWS, [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) and [Bedrock block](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-action-block-bedrock.html).
+- Microsoft Learn, [budgets](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-acm-create-budgets), [data timing](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data) and [Foundry cost controls](https://learn.microsoft.com/en-us/azure/foundry/concepts/cost-controls), accessed 5 December 2026.
+- OpenAI, [spend limits](https://developers.openai.com/api/docs/guides/spend-limits), [changelog](https://developers.openai.com/api/docs/changelog) (22 July 2026), [rate limits](https://developers.openai.com/api/docs/guides/rate-limits) and [prepaid billing](https://help.openai.com/en/articles/8264644-how-can-i-set-up-prepaid-billing).
+- Anthropic, [rate limits and spend limits](https://platform.claude.com/docs/en/api/rate-limits).
+- Mistral, [workspace usage limits](https://docs.mistral.ai/admin/workspaces/usage-limits) and [billing limits](https://docs.mistral.ai/admin/billing-usage/limits).
+- Hetzner, [Inference API limits](https://docs.hetzner.com/ai/inference-api/api-usage/limits/) (last change 11 November 2026) and [launch note](https://docs.hetzner.cloud/whats-new), 1 December 2026.
+- Prices: [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), [OpenAI](https://developers.openai.com/api/docs/pricing), [Google AI Studio](https://aistudio.google.com/docs/pricing), [Hetzner](https://www.hetzner.com/ai/inference-api/); ECB [euro reference rate](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml), 4 December 2026.
+- Hacker News, [discussion thread](https://news.ycombinator.com/item?id=50760520), as of 5 December 2026.
+
+<p class="text-[13px] text-muted">Verified on 5 December 2026 against the vendor documentation and list prices above and the ECB reference rate of 4 December 2026. The runaway scenario is an assumption, and its costs and exposure figures are my arithmetic. </p>
