@@ -1,0 +1,157 @@
+---
+// One idea: a runaway agent loop on a frontier model keeps spending until a
+// control can act, and how much that is depends almost entirely on how stale
+// the control's cost data is. A hard cap acting on ~10-minute-old data lets
+// through a couple of hundred euros; a budget alert evaluated on 12- or
+// 24-hour-old data lets through tens of thousands.
+//
+// Each bar is the spend of the SAME runaway loop during one reporting interval
+// of the control, i.e. before that control can see the cost at all. It is not
+// a total bill and not a promise that the control stops the loop afterwards
+// (budgets only alert). Linear axis on purpose: the hard-cap bar being a sliver
+// is the point.
+//
+// Scenario (my calculation, research/burn.py, run 5 Dec 2026): 20 parallel
+// agent loops, each sending a 50,000-token context and receiving 2,000 output
+// tokens every 30 s = 2,400 calls/h, 120M input + 4.8M output tokens/h. List
+// price $8 input / $40 output per 1M tokens (Claude Fable 5.2 and
+// gpt-6.2-astra, both as of 5 Dec 2026, no caching), converted at the ECB
+// reference rate of 4 Dec 2026, 1.0801 USD per EUR:
+// 120 × $8 + 4.8 × $40 = $1,152/h → €1,066.6/h. Excl. VAT.
+//
+// Control latencies (vendor docs, accessed 5 Dec 2026):
+// - Gemini API spend cap in AI Studio (experimental): "You are subject to
+//   overages for around a 10 minute latency period." → 10 min ≈ €178.
+// - AWS Budgets: "Updates typically occur 8–12 hours after the previous
+//   update." → 12 h ≈ €12,800 (bar), 8 h ≈ €8,500 (marker).
+// - Azure Cost Management budgets: "budgets are evaluated against these costs
+//   every 24 hours" → 24 h ≈ €25,600.
+// Hard-coded rather than imported: the article is a snapshot, and a later
+// price or rate change must not silently move the figure beside the text.
+import { roughRect, roughLine } from '../lib/rough';
+
+const USD_PER_EUR = 1.0801;
+const EUR_PER_HOUR = (120 * 8 + 4.8 * 40) / USD_PER_EUR; // 1,066.6
+
+interface Row {
+  name: string;
+  note: string;
+  hours: number;
+  when: string;
+  accent?: boolean;
+  seed: number;
+}
+
+const rows: Row[] = [
+  { name: 'Gemini API cap (experimental)', note: 'AI Studio, ~10 min latency', hours: 10 / 60, when: '10 min', accent: true, seed: 31 },
+  { name: 'AWS Budgets', note: 'updated every 8–12 h', hours: 12, when: '12 h', seed: 43 },
+  { name: 'Azure budget', note: 'evaluated every 24 h', hours: 24, when: '24 h', seed: 57 },
+];
+const AWS_EARLY_HOURS = 8;
+
+const AXIS_MAX = 30000;
+const PLOT_X = 2;
+const PLOT_W = 470;
+const BAR_H = 16;
+const ROW_TOP = 82;
+const ROW_H = 58;
+const AWS_EXTRA = 14; // room for the 8 h marker label under the AWS bar
+
+const scale = (v: number): number => (v / AXIS_MAX) * PLOT_W;
+// Small sums to the euro, large ones to the nearest €100 (no false precision).
+const fmt = (v: number): string =>
+  `€${(v < 1000 ? Math.round(v) : Math.round(v / 100) * 100).toLocaleString('en-US')}`;
+
+const placed = rows.map((r, i) => {
+  const top = ROW_TOP + i * ROW_H + (i > 1 ? AWS_EXTRA : 0);
+  return { ...r, labelY: top, y: top + 9, value: EUR_PER_HOUR * r.hours };
+});
+const aws = placed[1];
+const awsEarly = EUR_PER_HOUR * AWS_EARLY_HOURS; // 8,533
+const awsEarlyX = PLOT_X + scale(awsEarly);
+
+const gridlines = [10000, 20000, 30000];
+const axisY = placed[2].y + BAR_H + 14;
+// Skip a row's gridline where it would run through that row's value label.
+const labelZone = (g: number, v: number): boolean => scale(g) > scale(v) + 2 && scale(g) < scale(v) + 104;
+
+const alt =
+  'Horizontal bar chart of how much one runaway AI agent loop spends before each kind of cost control ' +
+  'can see it. The loop: 20 parallel agents, each sending 50,000 input tokens and receiving 2,000 output ' +
+  'tokens every 30 seconds, on a model priced at 8 dollars input and 40 dollars output per million ' +
+  'tokens, such as Claude Fable 5.2 or gpt-6.2-astra; that is about 1,067 euros per hour. Experimental ' +
+  'Gemini API spend cap in AI Studio, with about 10 minutes of billing latency: about 178 euros. AWS Budgets, updated ' +
+  'every 8 to 12 hours: about 12,800 euros at 12 hours, marked at about 8,500 euros at 8 hours. Azure ' +
+  'budget, evaluated every 24 hours: about 25,600 euros. The hard-cap bar is a sliver next to the two ' +
+  'budget bars. Author\'s calculation from list prices of 5 December 2026 at the ECB rate of 1.0801 ' +
+  'dollars per euro of 4 December 2026, without prompt caching, excluding VAT.';
+---
+<div class="diagram-scroll">
+  <svg viewBox="0 0 540 314" role="img" aria-labelledby="sba-title sba-desc" class="diagram">
+    <title id="sba-title">What a runaway agent loop spends before each cost control can act</title>
+    <desc id="sba-desc">{alt}</desc>
+
+    <text x="0" y="16" class="d-zone">Spend before the control can act</text>
+    <text x="0" y="34" class="d-fine d-start">Runaway loop: 20 agents, 50k tokens in + 2k out every 30 s</text>
+    <text x="0" y="50" class="d-fine d-start">at $8 / $40 per M tokens (Claude Fable 5.2, gpt-6.2-astra) ≈ €{Math.round(EUR_PER_HOUR).toLocaleString('en-US')} per hour</text>
+
+    {placed.map((r) => (
+      <g>
+        {gridlines.filter((g) => !labelZone(g, r.value)).map((g) => (
+          <path
+            d={roughLine(PLOT_X + scale(g), r.y - 4, PLOT_X + scale(g), r.y + BAR_H + 4, { seed: r.seed + g / 1000, roughness: 0.5 })}
+            class="grid"
+          />
+        ))}
+        <text x="0" y={r.labelY} class={r.accent ? 'd-row d-accent' : 'd-row'}>
+          {r.name}<tspan class="d-note"> · {r.note}</tspan>
+        </text>
+        <path
+          d={roughRect(PLOT_X, r.y, scale(r.value), BAR_H, { seed: r.seed, roughness: 0.7 })}
+          class={r.accent ? 'bar bar-accent' : 'bar'}
+        />
+        <text x={PLOT_X + scale(r.value) + 8} y={r.y + BAR_H - 3} class={r.accent ? 'd-val d-accent' : 'd-val'}>
+          {fmt(r.value)} at {r.when}
+        </text>
+      </g>
+    ))}
+
+    <path d={roughLine(awsEarlyX, aws.y - 4, awsEarlyX, aws.y + BAR_H + 4, { seed: 71, roughness: 0.5 })} class="mark" />
+    <text x={awsEarlyX} y={aws.y + BAR_H + 17} class="d-fine">{fmt(awsEarly)} at 8 h</text>
+
+    <path d={roughLine(PLOT_X, axisY, PLOT_X + PLOT_W, axisY, { seed: 97, roughness: 0.5 })} class="axis" />
+    <text x={PLOT_X} y={axisY + 16} class="d-fine d-start">€0</text>
+    {gridlines.map((g) => (
+      <text x={PLOT_X + scale(g)} y={axisY + 16} class="d-fine">€{g / 1000}k</text>
+    ))}
+
+    <text x="0" y={axisY + 42} class="d-fine d-start">My calculation · list prices of 5 Dec 2026, no prompt caching, excl. VAT</text>
+    <text x="0" y={axisY + 57} class="d-fine d-start">ECB 1.0801 USD/EUR (4 Dec 2026) · latencies as documented by Google, AWS, Microsoft</text>
+  </svg>
+</div>
+
+<style>
+  /* Same rule as the other bar figures: below ~480px the row labels and value
+     labels would shrink past legibility, so the figure scrolls rather than scales. */
+  .diagram-scroll { overflow-x: auto; margin: 2rem 0 0.75rem; }
+  .diagram { display: block; width: 100%; min-width: 480px; height: auto; }
+
+  .bar { fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; }
+  .bar-accent { fill: var(--accent-soft); stroke: var(--accent); }
+
+  .grid { fill: none; stroke: var(--muted); stroke-width: 0.8; opacity: 0.3; stroke-dasharray: 3 5; }
+  .axis { fill: none; stroke: var(--muted); stroke-width: 1; opacity: 0.6; stroke-linecap: round; }
+  .mark { fill: none; stroke: var(--fg); stroke-width: 1.1; stroke-dasharray: 2 3; stroke-linecap: round; }
+
+  text { text-anchor: middle; }
+  .d-row { font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; fill: var(--fg); text-anchor: start; }
+  .d-note { font-weight: 400; fill: var(--muted); }
+  .d-val { font-family: var(--font-mono); font-size: 11px; fill: var(--muted); text-anchor: start; }
+  .d-fine { font-family: var(--font-sans); font-size: 11px; fill: var(--muted); }
+  .d-start { text-anchor: start; }
+  .d-accent { fill: var(--accent); }
+  .d-zone {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 500; fill: var(--muted);
+    letter-spacing: 0.14em; text-transform: uppercase; text-anchor: start;
+  }
+</style>
