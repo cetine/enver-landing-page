@@ -17,6 +17,7 @@ const pages: { path: string; hreflang: number }[] = [
   { path: '/writing/digital-sovereignty-exit-time', hreflang: 2 },
   { path: '/writing/how-much-time-does-ai-save', hreflang: 2 },
   { path: '/writing/ai-coding-tools-productivity', hreflang: 2 },
+  { path: '/writing/eu-ai-act-fines', hreflang: 2 },
   { path: '/writing/ai-api-spending-limit', hreflang: 2 },
 ];
 
