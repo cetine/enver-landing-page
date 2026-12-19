@@ -1,0 +1,178 @@
+---
+// One idea: AI Act fine ceilings come in tiers. The famous "EUR 35m or 7%"
+// tier covers only practices banned outright by Art. 5. Most duties a company
+// actually carries sit in the "EUR 15m or 3%" tier, and incorrect information
+// to authorities sits lower still at "EUR 7.5m or 1%". Whether the fixed amount
+// or the percentage is the ceiling depends on the firm: higher for "Other (not
+// SME or SMC)" firms, lower for SMEs, and lower for small mid-caps except on
+// Art. 5. "Other" matches the label in the article's worked table.
+// The German KI-MIG tier is deliberately left out (one idea per figure); the
+// caption and the KI-MIG section of the article carry it.
+//
+// Bars are drawn as % of total worldwide annual turnover for the preceding
+// financial year. The fixed amount is printed beside each bar, not drawn,
+// because it does not share the % scale. All figures are statutory maximums,
+// not tariffs (Art. 99(7) lists the factors for setting the actual amount).
+//
+// Sources, fact-checked 19 Dec 2026, hard-coded so a later amendment cannot
+// silently change the figure beside the text:
+// - Art. 99(3): Art. 5 prohibited practices, up to EUR 35 000 000 or 7%,
+//   whichever is higher. Regulation (EU) 2024/1689,
+//   https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng and
+//   https://ai-act-service-desk.ec.europa.eu/en/ai-act/article-99
+// - Art. 99(4): operator duties, up to EUR 15 000 000 or 3%, whichever is
+//   higher. List includes providers (Art. 16), importers (Art. 23),
+//   distributors (Art. 24), deployers (Art. 26) and transparency (Art. 50).
+//   Same sources.
+// - Art. 99(5): incorrect, incomplete or misleading information to notified
+//   bodies or national competent authorities, up to EUR 7 500 000 or 1%,
+//   whichever is higher. Same sources.
+// - Art. 99(6): SMEs, including start-ups: whichever is LOWER, in paras 3, 4
+//   and 5. Same sources.
+// - Art. 99(6a), inserted by Regulation (EU) 2026/1744 (Digital Omnibus on
+//   AI), point (38)(c): small mid-caps (SMCs): whichever is LOWER, in paras 4
+//   and 5 only. Para 3 is not included, so an SMC breaching Art. 5 still faces
+//   the higher amount. https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng
+// - Crossover at EUR 500m turnover (7% = 35m, 3% = 15m); 3% of EUR 2bn =
+//   EUR 60m. Our arithmetic on the Art. 99 figures.
+import { roughRect, roughLine } from '../lib/rough';
+
+interface Tier {
+  title: string;
+  note: string;
+  pct: number;
+  amount: string;
+  covers: string;
+  rule: string;
+  accent?: boolean;
+  seed: number;
+}
+
+const tiers: Tier[] = [
+  {
+    title: 'Banned practices (Art. 5)',
+    note: 'the narrow exception',
+    pct: 7,
+    amount: '7% or €35m',
+    covers: 'Only AI uses the Act prohibits outright · Art. 99(3)',
+    rule: 'Other (not SME or SMC) and small mid-cap: whichever is higher · SME: whichever is lower',
+    seed: 301,
+  },
+  {
+    title: 'Operator duties',
+    note: 'where most company duties sit',
+    pct: 3,
+    amount: '3% or €15m',
+    covers: 'High-risk providers (Art. 16) and deployers (Art. 26), transparency (Art. 50) · Art. 99(4)',
+    rule: 'Other (not SME or SMC): whichever is higher · SME and small mid-cap: whichever is lower',
+    accent: true,
+    seed: 313,
+  },
+  {
+    title: 'Incorrect information',
+    note: '',
+    pct: 1,
+    amount: '1% or €7.5m',
+    covers: 'Incorrect, incomplete or misleading answers to authorities or notified bodies · Art. 99(5)',
+    rule: 'Other (not SME or SMC): whichever is higher · SME and small mid-cap: whichever is lower',
+    seed: 327,
+  },
+];
+
+// Axis runs to 8% so the 7% bar does not read as the end of the scale.
+const AXIS_MAX = 8;
+const PLOT_X = 0;
+const PLOT_W = 480;
+const BAR_H = 20;
+const ROW_H = 96;
+const TOP = 76;
+const scale = (v: number): number => (v / AXIS_MAX) * PLOT_W;
+const ticks = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+
+const placed = tiers.map((t, i) => ({ ...t, y: TOP + i * ROW_H }));
+// Below the last tier's two text lines (row y + 61).
+const axisY = placed[placed.length - 1].y + 76;
+// Keep gridlines out of the value label to the right of each bar.
+const inLabel = (g: number, v: number): boolean => scale(g) > scale(v) + 2 && scale(g) < scale(v) + 92;
+
+const alt =
+  'Chart of the three maximum-fine tiers in Article 99 of the EU AI Act, drawn as bars on a scale of ' +
+  'percent of total worldwide annual turnover. Top bar, 7 percent or 35 million euros: banned practices ' +
+  'under Article 5 only, the narrow exception. Other firms (neither SME nor small mid-cap) and small ' +
+  'mid-caps face whichever amount is higher; SMEs whichever is lower. Middle bar, highlighted, 3 percent or 15 million euros: operator ' +
+  'duties, where most company duties sit, including providers under Article 16, deployers under ' +
+  'Article 26, transparency under Article 50, importers and distributors. Other firms face whichever ' +
+  'is higher; SMEs and, since the 2026 Digital Omnibus, small mid-caps face whichever is lower. Bottom ' +
+  'bar, 1 percent or 7.5 million euros: supplying incorrect, incomplete or misleading information to ' +
+  'authorities or notified bodies, with the same higher or lower rule as the middle tier. Note: for ' +
+  'other firms the percentage becomes the larger amount above 500 million euros turnover, so 3 percent ' +
+  'of 2 billion euros is 60 million euros.';
+---
+<div class="diagram-scroll">
+  <svg viewBox="0 0 620 457" role="img" aria-labelledby="aift-title aift-desc" class="diagram">
+    <title id="aift-title">AI Act fines come in three tiers, and 35m or 7% is only the top one</title>
+    <desc id="aift-desc">{alt}</desc>
+
+    <text x="0" y="16" class="d-zone">AI Act maximum fines, by tier</text>
+    <text x="0" y="33" class="d-fine d-start">bar = % of total worldwide annual turnover · beside it, the fixed amount it is weighed against</text>
+    <text x="0" y="49" class="d-fine d-start">statutory maximums under Art. 99, not tariffs</text>
+
+    {placed.map((t) => (
+      <g>
+        <text x="0" y={t.y} class={t.accent ? 'd-row d-accent' : 'd-row'}>
+          {t.title}
+          {t.note && <tspan class={t.accent ? 'd-note d-accent' : 'd-note'}>{`  · ${t.note}`}</tspan>}
+        </text>
+        {ticks.filter((g) => g > 0 && !inLabel(g, t.pct)).map((g) => (
+          <path
+            d={roughLine(PLOT_X + scale(g), t.y + 8, PLOT_X + scale(g), t.y + 14 + BAR_H, { seed: g * 7 + t.seed, roughness: 0.5 })}
+            class="grid"
+          />
+        ))}
+        <path
+          d={roughRect(PLOT_X + 1, t.y + 10, scale(t.pct), BAR_H, { seed: t.seed, roughness: 0.7 })}
+          class={t.accent ? 'bar bar-accent' : 'bar'}
+        />
+        <text x={PLOT_X + scale(t.pct) + 10} y={t.y + 25} class={t.accent ? 'd-val d-accent' : 'd-val'}>{t.amount}</text>
+        <text x="0" y={t.y + 46} class="d-fine d-start">{t.covers}</text>
+        <text x="0" y={t.y + 61} class="d-fine d-start d-fg">{t.rule}</text>
+      </g>
+    ))}
+
+    <path d={roughLine(PLOT_X, axisY, PLOT_X + PLOT_W, axisY, { seed: 97, roughness: 0.5 })} class="axis" />
+    {ticks.map((g) => (
+      <text x={PLOT_X + scale(g) + (g === 0 ? 4 : 0)} y={axisY + 16} class="d-fine">{g === 0 ? '0' : `${g}%`}</text>
+    ))}
+
+    <text x="0" y={axisY + 48} class="d-row">Other (not SME or SMC): the percentage takes over above €500m turnover</text>
+    <text x="0" y={axisY + 65} class="d-fine d-start">Operator duties: 3% of turnover, at least €15m. At €2bn turnover that is €60m, more than €35m.</text>
+
+    <text x="0" y={axisY + 89} class="d-fine d-start">Sources: Reg. (EU) 2024/1689 Art. 99(3)–(6); Art. 99(6a) added by Reg. (EU) 2026/1744</text>
+  </svg>
+</div>
+
+<style>
+  /* Same rule as the other bar figures: below ~560px the tier descriptions
+     would shrink under 9px, so the figure scrolls rather than scales. */
+  .diagram-scroll { overflow-x: auto; margin: 2rem 0 0.75rem; }
+  .diagram { display: block; width: 100%; min-width: 560px; height: auto; }
+
+  .bar { fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; }
+  .bar-accent { fill: var(--accent-soft); stroke: var(--accent); }
+
+  .grid { fill: none; stroke: var(--muted); stroke-width: 0.8; opacity: 0.3; stroke-dasharray: 3 5; }
+  .axis { fill: none; stroke: var(--muted); stroke-width: 1; opacity: 0.6; stroke-linecap: round; }
+
+  text { text-anchor: middle; }
+  .d-row { font-family: var(--font-sans); font-size: 12.5px; font-weight: 500; fill: var(--fg); text-anchor: start; }
+  .d-note { font-family: var(--font-sans); font-size: 11.5px; font-weight: 400; font-style: italic; fill: var(--muted); }
+  .d-val { font-family: var(--font-mono); font-size: 11.5px; fill: var(--fg); text-anchor: start; }
+  .d-fine { font-family: var(--font-sans); font-size: 11px; fill: var(--muted); }
+  .d-start { text-anchor: start; }
+  .d-fg { fill: var(--fg); }
+  .d-accent { fill: var(--accent); }
+  .d-zone {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 500; fill: var(--muted);
+    letter-spacing: 0.14em; text-transform: uppercase; text-anchor: start;
+  }
+</style>
