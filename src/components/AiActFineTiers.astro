@@ -105,7 +105,8 @@ const alt =
   'is higher; SMEs and, since the 2026 Digital Omnibus, small mid-caps face whichever is lower. Bottom ' +
   'bar, 1 percent or 7.5 million euros: supplying incorrect, incomplete or misleading information to ' +
   'authorities or notified bodies, with the same higher or lower rule as the middle tier. Note: for ' +
-  'other firms the percentage becomes the larger amount above 500 million euros turnover, so 3 percent ' +
+  'other firms the percentage becomes the larger amount above 500 million euros turnover in the top two tiers ' +
+  '(above 750 million euros in the bottom tier), so 3 percent ' +
   'of 2 billion euros is 60 million euros.';
 ---
 <div class="diagram-scroll">
@@ -144,7 +145,7 @@ const alt =
       <text x={PLOT_X + scale(g) + (g === 0 ? 4 : 0)} y={axisY + 16} class="d-fine">{g === 0 ? '0' : `${g}%`}</text>
     ))}
 
-    <text x="0" y={axisY + 48} class="d-row">Other (not SME or SMC): the percentage takes over above €500m turnover</text>
+    <text x="0" y={axisY + 48} class="d-row">Other (not SME or SMC): in the 7% and 3% tiers, the percentage takes over above €500m</text>
     <text x="0" y={axisY + 65} class="d-fine d-start">Operator duties: 3% of turnover, at least €15m. At €2bn turnover that is €60m, more than €35m.</text>
 
     <text x="0" y={axisY + 89} class="d-fine d-start">Sources: Reg. (EU) 2024/1689 Art. 99(3)–(6); Art. 99(6a) added by Reg. (EU) 2026/1744</text>
